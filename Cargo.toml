@@ -13,6 +13,14 @@ serde_json = "1"
 csv = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 indicatif = "0.17"
+strsim = "0.11"
+rayon = "1"
+bytemuck = { version = "1", features = ["derive"] }
+clap = { version = "4", features = ["derive"] }
+
+# Windows-only Win32 API bindings (ReadProcessMemory, registry, etc.)
+# Scoped to the Windows target so the crate also compiles on Linux/macOS.
+[target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_System_Diagnostics_Debug",
@@ -26,9 +34,4 @@ windows = { version = "0.58", features = [
     "Win32_Storage_FileSystem",
     "Win32_UI_Shell",
     "Win32_System_Registry",
-]} 
-strsim = "0.11"
-
-bytemuck = { version = "1", features = ["derive"] }
-rayon = "1"
-clap = { version = "4", features = ["derive"] }
+] }

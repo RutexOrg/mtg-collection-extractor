@@ -7,3 +7,4 @@ mise.toml
 .vscode
 tests
 old-data
+*.nu

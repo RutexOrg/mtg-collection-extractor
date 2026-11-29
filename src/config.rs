@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use std::env;
+use std::env::current_dir;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -23,7 +23,7 @@ pub struct Cli {
     #[arg(long, help = "Custom MTGA installation path (e.g. D:/Games/MTGA)")]
     pub mtga_path: Option<PathBuf>,
 
-    #[arg(long = "no-open", alias = "no-explorer", help = "Don't open explorer at the end")]
+    #[arg(long = "no-open", alias = "no-explorer", help = "Don't open the output folder at the end")]
     pub no_open: bool,
 
     #[arg(short = 'y', long = "yes", help = "Auto-confirm prompts")]
@@ -59,7 +59,7 @@ impl Config {
         let cli = Cli::parse();
 
         if matches!(cli.command, Some(CliCommand::Config)) {
-            let dummy_dir = cli.output_dir.clone().unwrap_or_else(|| env::current_dir().unwrap_or_default());
+            let dummy_dir = cli.output_dir.clone().unwrap_or_else(|| current_dir().unwrap_or_default());
             let data_dir = dummy_dir.join("data");
             let output_dir = data_dir.join("output");
             println!("Configuration paths:");
@@ -78,7 +78,7 @@ impl Config {
         let script_dir = cli
             .output_dir
             .clone()
-            .unwrap_or_else(|| env::current_dir().unwrap_or_default());
+            .unwrap_or_else(|| current_dir().unwrap_or_default());
 
         let data_dir = script_dir.join("data");
         let output_dir = data_dir.join("output");

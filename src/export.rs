@@ -1,10 +1,13 @@
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{create_dir_all, write, File};
 use std::path::Path;
-use std::process::Command;
+
+use csv::Writer;
+use serde_json::{json, to_writer_pretty, Value};
 
 use crate::config::Config;
 use crate::database::Lookup;
+use crate::opener::reveal;
 
 #[derive(Debug, Clone)]
 pub struct CollectionEntry {
@@ -70,14 +73,14 @@ pub fn export_txt(path: &Path, entries: &[CollectionEntry]) {
             output.push_str(&format!("{} {} ({})\n", e.count, e.name, e.set));
         }
     }
-    let _ = fs::write(path, output);
+    let _ = write(path, output);
 }
 
 pub fn export_json(path: &Path, entries: &[CollectionEntry]) {
-    let data: Vec<serde_json::Value> = entries
+    let data: Vec<Value> = entries
         .iter()
         .map(|e| {
-            serde_json::json!({
+            json!({
                 "card_id": e.card_id,
                 "count": e.count,
                 "name": e.name,
@@ -86,14 +89,14 @@ pub fn export_json(path: &Path, entries: &[CollectionEntry]) {
             })
         })
         .collect();
-    if let Ok(f) = fs::File::create(path) {
-        let _ = serde_json::to_writer_pretty(f, &data);
+    if let Ok(f) = File::create(path) {
+        let _ = to_writer_pretty(f, &data);
     }
 }
 
 pub fn export_csv(path: &Path, entries: &[CollectionEntry]) {
 
-    let mut wtr = csv::Writer::from_path(path).expect("Failed to create CSV writer");
+    let mut wtr = Writer::from_path(path).expect("Failed to create CSV writer");
     let _ = wtr.write_record(["card_id", "count", "name", "set", "cn"]);
     for e in entries {
         let _ = wtr.write_record(&[e.card_id.to_string(), e.count.to_string(), e.name.clone(), e.set.clone(), e.cn.clone()]);
@@ -111,32 +114,32 @@ pub fn export_unknown_txt(path: &Path, entries: &[UnknownEntry]) {
         };
         output.push_str(&format!("{} {}\n", e.count, label));
     }
-    let _ = fs::write(path, output);
+    let _ = write(path, output);
 }
 
 pub fn export_unknown_json(path: &Path, entries: &[UnknownEntry]) {
 
-    let data: Vec<serde_json::Value> = entries
+    let data: Vec<Value> = entries
         .iter()
         .map(|e| {
-            let mut obj = serde_json::json!({
+            let mut obj = json!({
                 "count": e.count,
                 "arena_id": e.arena_id,
             });
             if let Some(ref name) = e.name {
-                obj["name"] = serde_json::json!(name);
+                obj["name"] = json!(name);
             }
             obj
         })
         .collect();
-    if let Ok(f) = fs::File::create(path) {
-        let _ = serde_json::to_writer_pretty(f, &data);
+    if let Ok(f) = File::create(path) {
+        let _ = to_writer_pretty(f, &data);
     }
 }
 
 pub fn export_unknown_csv(path: &Path, entries: &[UnknownEntry]) {
 
-    let mut wtr = csv::Writer::from_path(path).expect("Failed to create CSV writer");
+    let mut wtr = Writer::from_path(path).expect("Failed to create CSV writer");
     let _ = wtr.write_record(["Count", "Name", "ArenaID"]);
     for e in entries {
         let _ = wtr.write_record(&[
@@ -150,7 +153,7 @@ pub fn export_unknown_csv(path: &Path, entries: &[UnknownEntry]) {
 
 pub fn do_export(cfg: &Config, raw: &HashMap<u32, u32>, db: &Lookup) {
     let (entries, unknown) = extract_collection(raw, db);
-    let _ = fs::create_dir_all(&cfg.output_dir);
+    let _ = create_dir_all(&cfg.output_dir);
 
     let total_qty: u32 = raw.values().sum();
     println!("\n\x1b[1;32m[Success]\x1b[0m {} unique cards, {} total copies.", entries.len(), total_qty);
@@ -170,9 +173,6 @@ pub fn do_export(cfg: &Config, raw: &HashMap<u32, u32>, db: &Lookup) {
     println!("Files saved to: {}", cfg.output_dir.display());
 
     if !cfg.no_open {
-        let _ = Command::new("explorer")
-            .arg("/select,")
-            .arg(&cfg.output_txt)
-            .spawn();
+        reveal(&cfg.output_txt);
     }
 }

@@ -2,36 +2,45 @@ mod config;
 mod database;
 mod anchor;
 mod memory;
+mod registry;
+mod opener;
 mod export;
 mod util;
 
 use std::collections::HashMap;
-use std::thread;
+use std::thread::available_parallelism;
 
 use indicatif::{ProgressBar, ProgressStyle};
+use rayon::ThreadPoolBuilder;
+
+use crate::anchor::interactive_anchors;
+use crate::config::Config;
+use crate::database::{build_display_names, build_name_index, load_card_database};
+use crate::export::do_export;
+use crate::memory::MemorySource;
+use crate::util::prompt;
 
 const GREEN: &str = "\x1b[32m";
 const RED: &str = "\x1b[31m";
 const RESET: &str = "\x1b[0m";
 
 fn main() {
-    let cfg = match config::Config::from_cli() {
+    let cfg = match Config::from_cli() {
         Some(c) => c,
         None => return,
     };
     println!("MTGA Collection Extractor");
     println!("Output Folder: {}\n", cfg.output_dir.display());
 
-    let mem_source = match memory::MemorySource::from_process() {
+    let mem_source = match MemorySource::from_process() {
         Some(m) => m,
         None => {
-            println!("MTG Arena not running. Open game and 'Collections' tab first.");
             wait_exit();
             return;
         }
     };
 
-    let db = database::load_card_database(&cfg.data_dir, cfg.mtga_path.as_deref(), mem_source.process_path.as_deref());
+    let db = load_card_database(&cfg.data_dir, cfg.mtga_path.as_deref(), mem_source.process_path.as_deref());
     if db.is_empty() {
         println!("Database init failed.");
         wait_exit();
@@ -42,29 +51,32 @@ fn main() {
         let n = if cfg.threads > 0 {
             cfg.threads
         } else {
-            let cores = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+            let cores = available_parallelism().map(|n| n.get()).unwrap_or(1);
             if cores <= 2 { 1 } else { cores - 2 }
         };
-        rayon::ThreadPoolBuilder::new()
+        ThreadPoolBuilder::new()
             .num_threads(n)
             .build_global()
             .ok();
     }
 
-    let name_to_id = database::build_name_index(&db);
-    let display_names = database::build_display_names(&db);
-    let anchors = anchor::interactive_anchors(&name_to_id, &display_names, &cfg.anchor_file, cfg.yes);
+    let name_to_id = build_name_index(&db);
+    let display_names = build_display_names(&db);
+    let anchors = interactive_anchors(&name_to_id, &display_names, &cfg.anchor_file, cfg.yes);
     if anchors.is_empty() {
         return;
     }
 
     println!("\nScanning memory for collection data...");
     let total_regions = mem_source.region_infos.len();
+    let total_mb: usize =
+        mem_source.region_infos.iter().map(|&(_, s)| s).sum::<usize>() / 1024 / 1024;
 
     let pb = ProgressBar::new(total_regions as u64);
+    pb.set_message(format!("0 MB / {} MB", total_mb));
     pb.set_style(
         ProgressStyle::default_bar()
-            .template("{prefix:>10} [{bar:30}] {pos:>4}/{len} {msg}")
+            .template("{prefix:>10} [{bar:30}] [{pos}/{len}]: ({msg}) {percent:>3}%")
             .unwrap()
             .progress_chars("█░"),
     );
@@ -78,10 +90,9 @@ fn main() {
     pb.reset_elapsed();
     pb.set_length(total_regions as u64);
     pb.set_position(0);
-    pb.set_message("Scanning...");
 
     let results = mem_source.multi_pattern_scan(&patterns, &pb);
-    pb.finish_with_message("Done");
+    pb.finish_with_message(format!("{} MB / {} MB", total_mb, total_mb));
 
     let mut all_matches = Vec::new();
     for (i, mut matches) in results.into_iter().enumerate() {
@@ -129,7 +140,7 @@ fn main() {
         .max_by_key(|b| b.keys().filter(|k| db.contains_key(k)).count())
         .unwrap_or_default();
 
-    export::do_export(&cfg, &collection, &db);
+    do_export(&cfg, &collection, &db);
 
     wait_exit();
 }
@@ -143,5 +154,5 @@ fn make_pattern(arena_id: u32, quantity: u32) -> Vec<u8> {
 
 fn wait_exit() {
     println!();
-    util::prompt("Press Enter to exit...");
+    prompt("Press Enter to exit...");
 }

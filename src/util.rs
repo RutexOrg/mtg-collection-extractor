@@ -1,30 +1,30 @@
 use std::collections::HashMap;
-use std::fs;
-use std::io::{self, Write};
+use std::fs::{create_dir_all, metadata, read_dir, DirEntry};
+use std::io::{stdin, stdout, Write};
 use std::path::Path;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 pub fn prompt(msg: &str) -> String {
     print!("{}", msg);
-    io::stdout().flush().ok();
+    stdout().flush().ok();
     let mut input = String::new();
-    io::stdin().read_line(&mut input).ok();
+    stdin().read_line(&mut input).ok();
     input.trim().to_string()
 }
 
 pub fn ensure_parent(path: &Path) {
     if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
+        let _ = create_dir_all(parent);
     }
 }
 
-pub fn list_mtga_files(dir: &Path) -> Vec<fs::DirEntry> {
-    let mut entries: Vec<_> = match fs::read_dir(dir) {
+pub fn list_mtga_files(dir: &Path) -> Vec<DirEntry> {
+    let mut entries: Vec<_> = match read_dir(dir) {
         Ok(d) => d.filter_map(|e| e.ok()).collect(),
         Err(_) => return Vec::new(),
     };
-    entries.sort_by_key(|e| fs::metadata(e.path()).ok().map(|m| m.len()).unwrap_or(0));
+    entries.sort_by_key(|e| metadata(e.path()).ok().map(|m| m.len()).unwrap_or(0));
     entries.reverse();
     entries
 }
@@ -33,12 +33,12 @@ pub fn open_mtga_db(path: &Path) -> Option<Connection> {
     if path.extension().and_then(|s| s.to_str()) != Some("mtga") {
         return None;
     }
-    if let Ok(meta) = fs::metadata(path) {
+    if let Ok(meta) = metadata(path) {
         if meta.len() < 500 * 1024 {
             return None;
         }
     }
-    Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()
+    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()
 }
 
 pub fn get_table_names(conn: &Connection) -> Vec<String> {

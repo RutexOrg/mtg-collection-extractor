@@ -1,8 +1,12 @@
 use serde::{Deserialize, Serialize};
+use serde_json::{from_reader, json, to_writer_pretty, Value};
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::fs;
+use std::fs::File;
 use std::path::Path;
+use strsim::normalized_levenshtein;
+
+use crate::util::{ensure_parent, prompt};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Anchor {
@@ -17,8 +21,8 @@ pub fn load_anchors(anchor_path: &Path) -> Option<AnchorList> {
     if !anchor_path.exists() {
         return None;
     }
-    let file = fs::File::open(anchor_path).ok()?;
-    let saved: Vec<serde_json::Value> = serde_json::from_reader(file).ok()?;
+    let file = File::open(anchor_path).ok()?;
+    let saved: Vec<Value> = from_reader(file).ok()?;
     let anchors: AnchorList = saved
         .into_iter()
         .filter_map(|v| {
@@ -38,19 +42,19 @@ pub fn load_anchors(anchor_path: &Path) -> Option<AnchorList> {
 }
 
 pub fn save_anchors(anchor_path: &Path, anchors: &AnchorList) {
-    let data: Vec<Vec<serde_json::Value>> = anchors
+    let data: Vec<Vec<Value>> = anchors
         .iter()
         .map(|a| {
             vec![
-                serde_json::json!(a.arena_id),
-                serde_json::json!(a.quantity),
-                serde_json::json!(a.name),
+                json!(a.arena_id),
+                json!(a.quantity),
+                json!(a.name),
             ]
         })
         .collect();
-    crate::util::ensure_parent(anchor_path);
-    if let Ok(f) = fs::File::create(anchor_path) {
-        let _ = serde_json::to_writer_pretty(f, &data);
+    ensure_parent(anchor_path);
+    if let Ok(f) = File::create(anchor_path) {
+        let _ = to_writer_pretty(f, &data);
     }
 }
 
@@ -63,7 +67,7 @@ pub fn interactive_anchors(name_to_id: &HashMap<String, u32>, display_names: &Ha
         if yes {
             return saved;
         }
-        let response = crate::util::prompt("  Use these? [Y/n]: ");
+        let response = prompt("  Use these? [Y/n]: ");
         let response = response.to_lowercase();
         if response.is_empty() || response == "y" || response == "yes" {
             return saved;
@@ -77,7 +81,7 @@ pub fn interactive_anchors(name_to_id: &HashMap<String, u32>, display_names: &Ha
     let mut anchors = AnchorList::new();
     while anchors.len() < 5 {
         println!("\nCard #{} (Enter empty to finish):", anchors.len() + 1);
-        let name_input = crate::util::prompt("  Name: ");
+        let name_input = prompt("  Name: ");
 
         if name_input.is_empty() {
             if !anchors.is_empty() {
@@ -109,7 +113,7 @@ pub fn interactive_anchors(name_to_id: &HashMap<String, u32>, display_names: &Ha
                     for (i, m) in fuzzy.iter().enumerate() {
                         println!("    {}. {}", i + 1, title_case(m));
                     }
-                    let sel = crate::util::prompt("  Select #: ");
+                    let sel = prompt("  Select #: ");
                     let idx: usize = match sel.parse::<usize>() {
                         Ok(n) if n >= 1 && n <= fuzzy.len() => n - 1,
                         _ => continue,
@@ -129,7 +133,7 @@ pub fn interactive_anchors(name_to_id: &HashMap<String, u32>, display_names: &Ha
 
         let max_qty = 999_999u32;
         let qty = loop {
-            let qty_input = crate::util::prompt(&format!("  Quantity of '{}': ", final_name));
+            let qty_input = prompt(&format!("  Quantity of '{}': ", final_name));
             match qty_input.parse::<u32>() {
                 Ok(n) if n >= 1 && n <= max_qty => break n,
                 Ok(n) if n > max_qty => {
@@ -156,8 +160,6 @@ pub fn interactive_anchors(name_to_id: &HashMap<String, u32>, display_names: &Ha
 }
 
 fn fuzzy_find(query: &str, candidates: &[&String], max_results: usize, cutoff: f64) -> Vec<String> {
-    use strsim::normalized_levenshtein;
-
     let mut scored: Vec<(f64, &String)> = candidates
         .iter()
         .filter_map(|c| {

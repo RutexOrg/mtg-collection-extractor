@@ -1,6 +1,6 @@
 # MTGA Collection Extractor
 
-Extract your owned cards from **MTG Arena** and export your collection to **CSV**, **JSON**, or **TXT**.
+Extract your owned cards from **MTG Arena** and export your collection to **CSV**, **JSON**, or **TXT**. Works on Windows and Linux.
 
 ## Credits 
 This project is an improved version of the original tool by NthPhantom10:  
@@ -10,7 +10,7 @@ This project is an improved version of the original tool by NthPhantom10:
 - It just works :)
 - Improved memory scanning performance
 - Does not requires Scryfall database, reads local MTGA files.
-- Various QOL features (better ui, auto loolup for entered anchors, auto path detection, etc) 
+- Various QOL features (better ui, auto lookup for entered anchors, auto path detection, etc) 
 
 ## Usage
 
@@ -19,7 +19,7 @@ This project is an improved version of the original tool by NthPhantom10:
 3. Scroll through your collection for 5–10 seconds so the game loads card data into memory.
 4. Run this tool and follow the on-screen prompts.
 5. When prompted to enter cards, choose cards that you owning with thier quantities. Choose cards that are unlikely to appear together in any deck to reduce potential collisions. 
-6. Wait for the scan to complete. Depending on your system, this may take up to 5 min.
+6. Wait for the scan to complete. Depending on your system, this may take up to 1-2 mins.
 
 ## Notes
 

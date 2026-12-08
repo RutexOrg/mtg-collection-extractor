@@ -10,17 +10,87 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: mtga-extractor-windows
+            binary: target/release/mtga-extractor.exe
+            file_name: mtga-extractor.exe
+            archive: mtga-extractor-x86_64-pc-windows-msvc.zip
+            build_args: ""
+          - os: ubuntu-latest
+            artifact: mtga-extractor-linux-musl
+            binary: target/x86_64-unknown-linux-musl/release/mtga-extractor
+            file_name: mtga-extractor
+            archive: mtga-extractor-x86_64-unknown-linux-musl.zip
+            build_args: "--target x86_64-unknown-linux-musl"
+
+    runs-on: ${{ matrix.os }}
 
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
 
-      - run: cargo build --release
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools zip
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Build
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          AR_x86_64_unknown_linux_musl: ar
+        run: cargo build --release ${{ matrix.build_args }}
+
+      - name: Verify static Linux binary
+        if: runner.os == 'Linux'
+        run: |
+          file "${{ matrix.binary }}"
+          if readelf -l "${{ matrix.binary }}" | grep -q INTERP; then
+            echo "::error::Linux binary is not statically linked"
+            exit 1
+          fi
+
+      - name: Prepare release asset
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "${{ matrix.binary }}" "dist/${{ matrix.file_name }}"
+
+      - name: Package release asset (Linux)
+        if: runner.os == 'Linux'
+        run: zip -j "dist/${{ matrix.archive }}" "dist/${{ matrix.file_name }}"
+
+      - name: Package release asset (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "dist/${{ matrix.file_name }}" -DestinationPath "dist/${{ matrix.archive }}"
+
+      - name: Upload archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.archive }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
 
       - name: Generate release tag
         id: vars
-        shell: bash
         run: echo "tag=build-$(date -u +'%Y-%m-%d_%H-%M-%S')" >> "$GITHUB_OUTPUT"
 
       - name: Create Release
@@ -30,10 +100,11 @@ jobs:
           name: ${{ steps.vars.outputs.tag }}
           prerelease: true
           make_latest: true
-          files: target/release/*.exe
+          files: |
+            artifacts/mtga-extractor-windows/mtga-extractor-x86_64-pc-windows-msvc.zip
+            artifacts/mtga-extractor-linux-musl/mtga-extractor-x86_64-unknown-linux-musl.zip
 
       - name: Cleanup old releases (keep last 10)
-        shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
